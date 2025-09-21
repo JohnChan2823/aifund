@@ -1,0 +1,246 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能基金筛选平台 (V6.0-Netlify版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
+    <style>
+        /* CSS样式与V5.1版本完全相同 ，此处省略以保持简洁 */
+        /* 您可以从上次的回复中复制完整的CSS样式 */
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; margin: 0; background-color: #f8f9fa; color: #333; line-height: 1.6; }
+        .container { max-width: 1400px; margin: 20px auto; padding: 20px; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        h1 { text-align: center; color: #0056b3; }
+        .tabs { display: flex; border-bottom: 2px solid #dee2e6; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-button { padding: 10px 15px; cursor: pointer; border: none; background-color: transparent; font-size: 16px; position: relative; }
+        .tab-button.active { color: #0056b3; font-weight: bold; }
+        .tab-button.active::after { content: ''; position: absolute; bottom: -2px; left: 0; right: 0; height: 2px; background-color: #0056b3; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .filter-form, .backtest-form { background-color: #f8f9fa; padding: 20px; border-radius: 8px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+        .btn { padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; transition: background-color 0.2s; }
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-primary:hover { background-color: #0056b3; }
+        .btn-action { background-color: #17a2b8; color: white; font-size: 12px; padding: 5px 10px; }
+        .btn-add { background-color: #28a745; color: white; font-size: 16px; padding: 2px 8px; font-weight: bold; }
+        .loader { border: 5px solid #f3f3f3; border-top: 5px solid #3498db; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+        .update-status { text-align: right; color: #6c757d; font-size: 12px; margin-top: -10px; margin-bottom: 10px; height: 15px; }
+        .auth-container { position: absolute; top: 20px; right: 20px; z-index: 10; }
+        .responsive-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .responsive-table thead { display: table-header-group; }
+        .responsive-table th, .responsive-table td { border: 1px solid #dee2e6; padding: 12px; text-align: left; font-size: 14px; }
+        .responsive-table th { background-color: #e9ecef; user-select: none; }
+        .responsive-table tbody tr:nth-child(even) { background-color: #f8f9fa; }
+        .responsive-table tbody tr:hover { background-color: #e9f5ff; }
+        @media (max-width: 768px) {
+            .container { width: auto; margin: 0; padding: 10px; border-radius: 0; box-shadow: none; }
+            h1 { font-size: 22px; }
+            .filter-form, .backtest-form { flex-direction: column; align-items: stretch; }
+            .auth-container { position: static; text-align: center; margin-bottom: 15px; padding-top: 10px; }
+            .responsive-table thead { display: none; }
+            .responsive-table, .responsive-table tbody, .responsive-table tr, .responsive-table td { display: block; width: 100% !important; box-sizing: border-box; }
+            .responsive-table tr { border: 1px solid #dee2e6; border-radius: 5px; margin-bottom: 15px; padding: 15px; background-color: #fff; }
+            .responsive-table td { display: flex; justify-content: space-between; align-items: center; border: none; border-bottom: 1px solid #f0f0f0; padding: 10px 0; text-align: right; }
+            .responsive-table td:last-child { border-bottom: none; }
+            .responsive-table td::before { content: attr(data-label); font-weight: bold; text-align: left; padding-right: 10px; color: #333; }
+        }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: #fefefe; margin: 10% auto; padding: 20px; border: 1px solid #888; width: 90%; max-width: 900px; border-radius: 8px; }
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<!-- HTML 结构与 V5.1 版本完全相同 -->
+<div class="container">
+    <div class="auth-container">
+        {% if username %}
+            <span>欢迎, {{ username }}!</span>
+            <button class="btn" onclick="logout()">登出</button>
+        {% else %}
+            <button class="btn" onclick="openAuthModal('login')">登录</button>
+            <button class="btn btn-primary" onclick="openAuthModal('register')">注册</button>
+        {% endif %}
+    </div>
+    <h1>智能基金筛选平台 <span style="font-size: 16px; color: #28a745;">V6.0-Netlify版</span></h1>
+    <div class="tabs">
+        <button class="tab-button active" onclick="openTab(event, 'main-screener')">主筛选器</button>
+        <button class="tab-button" onclick="openTab(event, 'my-watchlist')">我的自选</button>
+        <button class="tab-button" onclick="openTab(event, 'backtester')">策略回测</button>
+    </div>
+    <div id="main-screener" class="tab-content active">
+        <div class="filter-form">
+            <div><label for="min_sharpe">最小夏普比率:</label><input type="number" step="0.1" id="min_sharpe" name="min_sharpe" value="0.5"></div>
+            <div><label for="max_drawdown">最大回撤不劣于:</label><input type="number" step="0.01" id="max_drawdown" name="max_drawdown" value="-0.1"></div>
+            <div><label for="period">考察周期:</label><select id="period" name="period"><option value="week">近1周收益</option><option value="month">近1月收益</option><option value="three_month">近3月收益</option></select></div>
+            <button id="filter-btn" class="btn btn-primary">开始筛选</button>
+        </div>
+        <div class="update-status" id="screener-update-status"></div>
+        <div id="screener-table-container"><div class="loader"></div></div>
+    </div>
+    <div id="my-watchlist" class="tab-content"><div class="update-status" id="watchlist-update-status"></div><div id="watchlist-table-container"><div class="loader"></div></div></div>
+    <div id="backtester" class="tab-content"><div class="backtest-form"><div><label for="bt_min_sharpe">最小夏普比率:</label><input type="number" step="0.1" id="bt_min_sharpe" value="0.5"></div><div><label for="bt_max_drawdown">最大回撤不劣于:</label><input type="number" step="0.01" id="bt_max_drawdown" value="-0.1"></div><div><label for="bt_period">考察周期:</label><select id="bt_period"><option value="week">近1周收益</option><option value="month">近1月收益</option><option value="three_month">近3月收益</option></select></div><button id="backtest-btn" class="btn btn-primary">开始回测</button></div><div id="backtest-results-container"></div></div>
+</div>
+<div id="chartModal" class="modal"><div class="modal-content"><span class="close" onclick="closeChartModal()">&times;</span><h2 id="chart-title"></h2><canvas id="fundChart"></canvas></div></div>
+<div id="authModal" class="modal"><div class="modal-content" style="max-width: 400px;"><span class="close" onclick="closeAuthModal()">&times;</span><div id="login-form"><h2>登录</h2><input type="text" id="login-username" placeholder="用户名" style="width: 95%; padding: 10px; margin-bottom: 10px;"><input type="password" id="login-password" placeholder="密码" style="width: 95%; padding: 10px; margin-bottom: 10px;"><button class="btn btn-primary" onclick="login()">登录</button></div><div id="register-form" style="display:none;"><h2>注册</h2><input type="text" id="register-username" placeholder="用户名" style="width: 95%; padding: 10px; margin-bottom: 10px;"><input type="password" id="register-password" placeholder="密码" style="width: 95%; padding: 10px; margin-bottom: 10px;"><input type="email" id="register-email" placeholder="邮箱 (用于接收提醒)" style="width: 95%; padding: 10px; margin-bottom: 10px;"><button class="btn btn-primary" onclick="register()">注册</button></div></div></div>
+<div id="reminderModal" class="modal"><div class="modal-content" style="max-width: 400px;"><span class="close" onclick="closeReminderModal()">&times;</span><h2>设置提醒</h2><p>为 <strong id="reminder-fund-code"></strong> 设置提醒规则:</p><select id="reminder-condition" style="width: 100%; padding: 10px; margin-bottom: 20px;"><option value="cross_up_ma20">价格上穿20日均线 (买入关注)</option><option value="cross_down_ma20">价格下穿20日均线 (卖出警示)</option></select><button class="btn btn-primary" onclick="setReminder()">保存提醒</button></div></div>
+
+<script>
+    // --- 核心修改：API基础地址 ---
+    // !!! 重要: 请将下面的IP和端口替换为您香港服务器的真实信息
+    const API_BASE_URL = 'http://43.132.212.49:8080'; 
+
+    let chartInstance = null;
+    let dataRefreshInterval = null;
+    const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
+    function fetchScreenerData( ) {
+        $('#screener-table-container').html('<div class="loader"></div>');
+        const filters = { min_sharpe: $('#min_sharpe').val(), max_drawdown: $('#max_drawdown').val(), period: $('#period').val() };
+        $.ajax({
+            url: `${API_BASE_URL}/api/screener`, // 使用绝对URL
+            type: 'POST', contentType: 'application/json', data: JSON.stringify(filters),
+            success: function(data) {
+                // 注意：因为前后端分离，后端的模板渲染{{ username }}失效，需要用JS判断
+                const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+                renderTable('#screener-table-container', data.funds, isLoggedIn);
+                $('#screener-update-status').text('数据更新于: ' + data.updated_at);
+            },
+            error: function() { $('#screener-table-container').html('<p style="color:red; text-align:center;">数据加载失败，请检查后端服务是否开启或API地址是否正确。</p>'); }
+        });
+    }
+
+    function fetchWatchlistData() {
+        $('#watchlist-table-container').html('<div class="loader"></div>');
+        $.ajax({
+            url: `${API_BASE_URL}/api/watchlist_data`, // 使用绝对URL
+            type: 'GET',
+            xhrFields: { withCredentials: true }, // 发送cookie以进行身份验证
+            success: function(data) {
+                renderTable('#watchlist-table-container', data.funds, false);
+                $('#watchlist-update-status').text('数据更新于: ' + data.updated_at);
+            },
+            fail: function() { $('#watchlist-table-container').html('<p style="text-align:center;">请先登录以查看自选列表。</p>'); }
+        });
+    }
+
+    function renderTable(containerId, funds, showAddButton) {
+        if (!funds || funds.length === 0) {
+            $(containerId).html('<p style="text-align:center;">没有符合条件的基金。</p>');
+            return;
+        }
+        let table = '<table class="responsive-table"><thead><tr>';
+        if (showAddButton) { table += '<th>关注</th>'; }
+        table += `<th>基金名称</th><th>代码</th><th>基金经理</th><th>规模(亿)</th><th>成立日期</th><th>夏普比率</th><th>最大回撤</th><th>周收益</th><th>月收益</th><th>季收益</th><th>操作</th></tr></thead><tbody>`;
+        const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+        funds.forEach(fund => {
+            table += '<tr>';
+            if (showAddButton) { table += `<td data-label="关注"><button class="btn btn-add" onclick="addToWatchlist('${fund.ts_code}')">+</button></td>`; }
+            let actionButtons = `<button class="btn btn-action" onclick="showChart('${fund.ts_code}', '${fund.name}')">图表</button>`;
+            if (isLoggedIn) {
+                actionButtons += `<button class="btn btn-action" onclick="openReminderModal('${fund.ts_code}')">提醒</button>`;
+            }
+            table += `<td data-label="基金名称">${fund.name}</td><td data-label="代码">${fund.ts_code}</td><td data-label="基金经理">${fund.manager}</td><td data-label="规模(亿)">${fund.fund_size}</td><td data-label="成立日期">${fund.since}</td><td data-label="夏普比率">${fund.sharpe_ratio}</td><td data-label="最大回撤">${fund.max_drawdown}</td><td data-label="周收益">${fund.week_return}</td><td data-label="月收益">${fund.month_return}</td><td data-label="季收益">${fund.three_month_return}</td><td data-label="操作">${actionButtons}</td></tr>`;
+        });
+        table += '</tbody></table>';
+        $(containerId).html(table);
+    }
+    
+    function showChart(fundCode, fundName) {
+        $('#chart-title').text(fundName);
+        $('#chartModal').show();
+        $.get(`${API_BASE_URL}/api/history/${fundCode}`, function(data) {
+            if (chartInstance) { chartInstance.destroy(); }
+            const ctx = document.getElementById('fundChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.dates,
+                    datasets: [
+                        { label: '基金净值', data: data.fund_nav, borderColor: 'rgb(75, 192, 192)', tension: 0.1, borderWidth: 2, pointRadius: 0 },
+                        { label: '沪深300', data: data.index_nav, borderColor: 'rgb(255, 99, 132)', tension: 0.1, borderWidth: 2, pointRadius: 0 }
+                    ]
+                },
+                options: { responsive: true, scales: { y: { beginAtZero: false } } }
+            });
+        });
+    }
+
+    function login() {
+        $.ajax({
+            url: `${API_BASE_URL}/api/login`, type: 'POST', contentType: 'application/json',
+            data: JSON.stringify({ username: $('#login-username').val(), password: $('#login-password').val() }),
+            xhrFields: { withCredentials: true },
+            success: function(res) {
+                if(res.success) {
+                    localStorage.setItem('isLoggedIn', 'true');
+                    window.location.reload();
+                } else {
+                    alert(res.message);
+                }
+            }
+        });
+    }
+    function logout() {
+        $.ajax({
+            url: `${API_BASE_URL}/api/logout`, type: 'POST', xhrFields: { withCredentials: true },
+            success: function() {
+                localStorage.removeItem('isLoggedIn');
+                window.location.reload();
+            }
+        });
+    }
+    
+    // 其他JS函数与V5.1版本相同，但URL都需要加上API_BASE_URL
+    function register() {
+        $.ajax({
+            url: `${API_BASE_URL}/api/register`, type: 'POST', contentType: 'application/json',
+            data: JSON.stringify({ username: $('#register-username').val(), password: $('#register-password').val(), email: $('#register-email').val() }),
+            xhrFields: { withCredentials: true },
+            success: function(res) { if(res.success) { localStorage.setItem('isLoggedIn', 'true'); window.location.reload(); } else { alert(res.message); } }
+        });
+    }
+    function addToWatchlist(fundCode) { $.ajax({ url: `${API_BASE_URL}/api/watchlist/add`, type: 'POST', contentType: 'application/json', data: JSON.stringify({ fund_code: fundCode }), xhrFields: { withCredentials: true }, success: function() { alert('添加成功!'); } }); }
+    function setReminder() {
+        const fundCode = $('#reminder-fund-code').text();
+        const condition = $('#reminder-condition').val();
+        $.ajax({ url: `${API_BASE_URL}/api/reminder/set`, type: 'POST', contentType: 'application/json', data: JSON.stringify({ fund_code: fundCode, condition: condition }), xhrFields: { withCredentials: true }, success: function(res) { alert(res.message); closeReminderModal(); } });
+    }
+
+    // 页面加载和UI控制函数
+    function openTab(evt, tabName) {
+        $('.tab-content').removeClass('active');
+        $('.tab-button').removeClass('active');
+        $('#' + tabName).addClass('active');
+        $(evt.currentTarget).addClass('active');
+        stopAutoRefresh();
+        if (tabName === 'main-screener') { fetchScreenerData(); startAutoRefresh(); }
+        else if (tabName === 'my-watchlist') {
+            if (localStorage.getItem('isLoggedIn') === 'true') fetchWatchlistData();
+            else $('#watchlist-table-container').html('<p style="text-align:center;">请先登录以查看自选列表。</p>');
+        }
+    }
+    function startAutoRefresh(isWatchlist = false) { if (dataRefreshInterval) clearInterval(dataRefreshInterval); dataRefreshInterval = setInterval(isWatchlist ? fetchWatchlistData : fetchScreenerData, REFRESH_INTERVAL_MS); }
+    function stopAutoRefresh() { if (dataRefreshInterval) clearInterval(dataRefreshInterval); }
+    function openAuthModal(form) { $('#authModal').show(); $('#login-form, #register-form').hide(); $(`#${form}-form`).show(); }
+    function closeAuthModal() { $('#authModal').hide(); }
+    function closeChartModal() { $('#chartModal').hide(); }
+    function openReminderModal(fundCode) { $('#reminder-fund-code').text(fundCode); $('#reminderModal').show(); }
+
+    $(document).ready(function() {
+        // 根据本地存储状态更新UI
+        if (localStorage.getItem('isLoggedIn') === 'true') {
+            $('.auth-container').html(`<span>欢迎!</span> <button class="btn" onclick="logout()">登出</button>`);
+        } else {
+            $('.auth-container').html(`<button class="btn" onclick="openAuthModal('login')">登录</button> <button class="btn btn-primary" onclick="openAuthModal('register')">注册</button>`);
+        }
+        $('#filter-btn').on('click', fetchScreenerData);
+        fetchScreenerData();
+        startAutoRefresh();
+    });
+</script>
+
+</body>
+</html>
